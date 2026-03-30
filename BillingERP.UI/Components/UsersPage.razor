@@ -1,0 +1,114 @@
+@inject IUserService UserService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Users</h3>
+        <button class="btn btn-primary" @onclick="() => { editing = new User(); isEditing = false; newPassword = string.Empty; showForm = true; }">+ Add User</button>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Username</th><th>Full Name</th><th>Role</th><th>Email</th><th>Phone</th><th>Last Login</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var u in users)
+                    {
+                        <tr>
+                            <td><strong>@u.Username</strong></td>
+                            <td>@u.FullName</td>
+                            <td><span class="badge badge-info">@u.Role</span></td>
+                            <td>@u.Email</td>
+                            <td>@u.Phone</td>
+                            <td>@(u.LastLoginAt?.ToString("dd/MM/yy HH:mm") ?? "Never")</td>
+                            <td><span class="badge @(u.IsActive ? "badge-success" : "badge-danger")">@(u.IsActive ? "Active" : "Inactive")</span></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => { editing = u; isEditing = true; showForm = true; }">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Deactivate(u.Id)">Deactivate</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" style="max-width:500px;" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>@(isEditing ? "Edit" : "Add") User</span></div>
+                <div class="modal-body">
+                    <div class="form-group"><label class="form-label">Username *</label><input class="form-control" @bind="editing.Username" /></div>
+                    <div class="form-group"><label class="form-label">Full Name *</label><input class="form-control" @bind="editing.FullName" /></div>
+                    @if (!isEditing)
+                    {
+                        <div class="form-group"><label class="form-label">Password *</label><input type="password" class="form-control" @bind="newPassword" /></div>
+                    }
+                    <div class="form-group">
+                        <label class="form-label">Role</label>
+                        <select class="form-control" @bind="editing.Role">
+                            @foreach (var r in Enum.GetValues<UserRole>()) { <option value="@r">@r</option> }
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Email</label><input class="form-control" @bind="editing.Email" /></div>
+                        <div class="form-group"><label class="form-label">Phone</label><input class="form-control" @bind="editing.Phone" /></div>
+                    </div>
+                    <div class="form-group"><label class="form-label">Quick PIN</label><input class="form-control" @bind="editing.Pin" /></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Save">Save</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<User> users = new();
+    private bool showForm; private bool isEditing; private User editing = new();
+    private string newPassword = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) users = (await UserService.GetAllAsync()).ToList();
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            if (!isEditing)
+            {
+                if (string.IsNullOrWhiteSpace(newPassword)) { Toast.ShowWarning("Validation", "Password is required."); return; }
+            }
+            using (Loading.Scope())
+            {
+                if (!isEditing)
+                    await UserService.CreateAsync(editing, newPassword);
+                else
+                    await UserService.UpdateAsync(editing);
+
+                users = (await UserService.GetAllAsync()).ToList();
+                showForm = false;
+            }
+            Toast.ShowSuccess("Saved", "User saved successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task Deactivate(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await UserService.DeactivateAsync(id);
+                users = (await UserService.GetAllAsync()).ToList();
+            }
+            Toast.ShowWarning("Deactivated", "User has been deactivated.");
+        }
+        catch (Exception ex) { Toast.ShowError("Failed", ex.Message); }
+    }
+}

@@ -1,0 +1,88 @@
+@inject IAccountingService AccountingService
+@inject ISalesService SalesService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <h3 style="font-size:1.25rem;font-weight:600;margin-bottom:1rem;">Reports</h3>
+    <div class="d-flex gap-1 mb-2">
+        <input type="date" class="form-control" @bind="fromDate" style="width:160px" />
+        <input type="date" class="form-control" @bind="toDate" style="width:160px" />
+        <button class="btn btn-primary" @onclick="LoadReports">Generate</button>
+    </div>
+
+    @if (pnl != null)
+    {
+        <div class="stats-grid">
+            <div class="stat-card"><div class="stat-label">Revenue</div><div class="stat-value text-success">₹@pnl.TotalRevenue.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">COGS</div><div class="stat-value">₹@pnl.CostOfGoods.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Gross Profit</div><div class="stat-value" style="color:var(--info)">₹@pnl.GrossProfit.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Expenses</div><div class="stat-value text-danger">₹@pnl.TotalExpenses.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Net Profit</div><div class="stat-value @(pnl.NetProfit >= 0 ? "text-success" : "text-danger")">₹@pnl.NetProfit.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Tax Collected</div><div class="stat-value">₹@pnl.TaxCollected.ToString("N2")</div></div>
+        </div>
+    }
+
+    @if (salesSummary != null)
+    {
+        <div class="card mt-2">
+            <div class="card-header">Sales Summary</div>
+            <div class="card-body">
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-label">Total Sales</div><div class="stat-value">₹@salesSummary.TotalSales.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Transactions</div><div class="stat-value">@salesSummary.TotalTransactions</div></div>
+                    <div class="stat-card"><div class="stat-label">Avg Order</div><div class="stat-value">₹@salesSummary.AverageOrderValue.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Cash</div><div class="stat-value">₹@salesSummary.CashSales.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">UPI</div><div class="stat-value">₹@salesSummary.UPISales.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Card</div><div class="stat-value">₹@salesSummary.CardSales.ToString("N2")</div></div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (balanceSheet != null)
+    {
+        <div class="card mt-2">
+            <div class="card-header">Balance Sheet</div>
+            <div class="card-body">
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-label">Total Assets</div><div class="stat-value text-success">₹@balanceSheet.TotalAssets.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Receivables</div><div class="stat-value">₹@balanceSheet.AccountsReceivable.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Inventory</div><div class="stat-value">₹@balanceSheet.InventoryValue.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Payables</div><div class="stat-value text-danger">₹@balanceSheet.AccountsPayable.ToString("N2")</div></div>
+                    <div class="stat-card"><div class="stat-label">Equity</div><div class="stat-value" style="color:var(--info)">₹@balanceSheet.Equity.ToString("N2")</div></div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private DateTime fromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime toDate = DateTime.Today.AddDays(1);
+    private ProfitLossReport? pnl;
+    private SalesSummary? salesSummary;
+    private BalanceSheetReport? balanceSheet;
+    protected override async Task OnInitializedAsync() => await LoadReports();
+
+    private async Task LoadReports()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                pnl = await AccountingService.GetProfitLossAsync(fromDate, toDate);
+                salesSummary = await SalesService.GetSalesSummaryAsync(fromDate, toDate);
+                balanceSheet = await AccountingService.GetBalanceSheetAsync(toDate);
+            }
+            Toast.ShowSuccess("Reports Generated", $"Data from {fromDate:dd/MM/yy} to {toDate:dd/MM/yy}");
+        }
+        catch (Exception ex)
+        {
+            pnl = new ProfitLossReport();
+            salesSummary = new SalesSummary();
+            balanceSheet = new BalanceSheetReport();
+            Toast.ShowError("Report Error", ex.Message);
+        }
+    }
+}

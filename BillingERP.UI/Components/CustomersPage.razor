@@ -1,0 +1,123 @@
+@inject ICustomerService CustomerService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Customers</h3>
+        <div class="d-flex gap-1">
+            <input type="text" class="form-control" placeholder="Search..." @bind="searchQuery" style="width:250px" />
+            <button class="btn btn-outline" @onclick="Search">Search</button>
+            <button class="btn btn-primary" @onclick="AddNew">+ Add</button>
+        </div>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>GSTIN</th><th>Outstanding</th><th>Loyalty</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var c in customers)
+                    {
+                        <tr>
+                            <td>@c.Name</td><td>@c.Phone</td><td>@c.Email</td><td>@c.GSTIN</td>
+                            <td class="text-right @(c.OutstandingBalance > 0 ? "text-danger" : "")">₹@c.OutstandingBalance.ToString("N2")</td>
+                            <td><span class="badge badge-info">@c.LoyaltyTier (@c.LoyaltyPoints pts)</span></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => Edit(c)">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Delete(c.Id)">Del</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" style="max-width:700px" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>@(isEditing ? "Edit" : "Add") Customer</span></div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Name *</label><input class="form-control" @bind="editing.Name" /></div>
+                        <div class="form-group"><label class="form-label">Phone *</label><input class="form-control" @bind="editing.Phone" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Email</label><input class="form-control" @bind="editing.Email" /></div>
+                        <div class="form-group"><label class="form-label">GSTIN</label><input class="form-control" @bind="editing.GSTIN" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Address</label><textarea class="form-control" @bind="editing.Address"></textarea></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">City</label><input class="form-control" @bind="editing.City" /></div>
+                        <div class="form-group"><label class="form-label">State</label><input class="form-control" @bind="editing.State" /></div>
+                        <div class="form-group"><label class="form-label">PIN Code</label><input class="form-control" @bind="editing.PinCode" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Credit Limit</label><input type="number" class="form-control" @bind="editing.CreditLimit" /></div>
+                        <div class="form-group"><label class="form-label">Payment Term (Days)</label><input type="number" class="form-control" @bind="editing.PaymentTermDays" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Save">Save</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Customer> customers = new();
+    private string searchQuery = "";
+    private bool showForm; private bool isEditing; private Customer editing = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) customers = (await CustomerService.GetAllAsync()).ToList();
+    }
+
+    private async Task Search()
+    {
+        using (Loading.Scope())
+        {
+            customers = string.IsNullOrWhiteSpace(searchQuery)
+                ? (await CustomerService.GetAllAsync()).ToList()
+                : (await CustomerService.SearchAsync(searchQuery)).ToList();
+        }
+    }
+
+    private void AddNew() { editing = new Customer(); isEditing = false; showForm = true; }
+    private void Edit(Customer c) { editing = c; isEditing = true; showForm = true; }
+
+    private async Task Save()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                if (isEditing) await CustomerService.UpdateAsync(editing);
+                else await CustomerService.CreateAsync(editing);
+                customers = (await CustomerService.GetAllAsync()).ToList();
+                showForm = false;
+            }
+            Toast.ShowSuccess("Saved", "Customer saved successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task Delete(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await CustomerService.DeleteAsync(id);
+                customers = (await CustomerService.GetAllAsync()).ToList();
+            }
+            Toast.ShowSuccess("Deleted", "Customer deleted.");
+        }
+        catch (Exception ex) { Toast.ShowError("Delete Failed", ex.Message); }
+    }
+}

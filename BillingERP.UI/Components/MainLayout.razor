@@ -1,0 +1,180 @@
+@inject IStoreProfileService StoreProfileService
+@inject AuthState Auth
+@inject ToastService Toast
+@implements IDisposable
+
+<LoadingOverlay />
+<ToastContainer />
+
+@if (!Auth.IsAuthenticated)
+{
+    <LoginPage />
+}
+else
+{
+<div class="app-layout">
+    <nav class="sidebar">
+        <div class="sidebar-brand">⚡ BillingERP</div>
+        <div class="sidebar-nav">
+            <div class="nav-section">Main</div>
+            @if (Auth.HasAccess("dashboard"))
+            { <div class="nav-item @(currentPage == "dashboard" ? "active" : "")" @onclick='() => Navigate("dashboard")'>📊 Dashboard</div> }
+            @if (Auth.HasAccess("pos"))
+            { <div class="nav-item @(currentPage == "pos" ? "active" : "")" @onclick='() => Navigate("pos")'>🛒 Point of Sale</div> }
+
+            @if (Auth.HasAccess("sales") || Auth.HasAccess("invoices") || Auth.HasAccess("customers"))
+            {
+                <div class="nav-section">Sales</div>
+                @if (Auth.HasAccess("sales"))
+                { <div class="nav-item @(currentPage == "sales" ? "active" : "")" @onclick='() => Navigate("sales")'>📋 Sales Orders</div> }
+                @if (Auth.HasAccess("invoices"))
+                { <div class="nav-item @(currentPage == "invoices" ? "active" : "")" @onclick='() => Navigate("invoices")'>📄 Invoices</div> }
+                @if (Auth.HasAccess("customers"))
+                { <div class="nav-item @(currentPage == "customers" ? "active" : "")" @onclick='() => Navigate("customers")'>👥 Customers</div> }
+            }
+
+            @if (Auth.HasAccess("products") || Auth.HasAccess("categories") || Auth.HasAccess("stock"))
+            {
+                <div class="nav-section">Inventory</div>
+                @if (Auth.HasAccess("products"))
+                { <div class="nav-item @(currentPage == "products" ? "active" : "")" @onclick='() => Navigate("products")'>📦 Products</div> }
+                @if (Auth.HasAccess("categories"))
+                { <div class="nav-item @(currentPage == "categories" ? "active" : "")" @onclick='() => Navigate("categories")'>🏷️ Categories</div> }
+                @if (Auth.HasAccess("stock"))
+                { <div class="nav-item @(currentPage == "stock" ? "active" : "")" @onclick='() => Navigate("stock")'>📊 Stock Management</div> }
+            }
+
+            @if (Auth.HasAccess("suppliers") || Auth.HasAccess("purchase"))
+            {
+                <div class="nav-section">Purchase</div>
+                @if (Auth.HasAccess("suppliers"))
+                { <div class="nav-item @(currentPage == "suppliers" ? "active" : "")" @onclick='() => Navigate("suppliers")'>🏭 Suppliers</div> }
+                @if (Auth.HasAccess("purchase"))
+                { <div class="nav-item @(currentPage == "purchase" ? "active" : "")" @onclick='() => Navigate("purchase")'>📥 Purchase Orders</div> }
+            }
+
+            @if (Auth.HasAccess("payments") || Auth.HasAccess("expenses") || Auth.HasAccess("reports"))
+            {
+                <div class="nav-section">Finance</div>
+                @if (Auth.HasAccess("payments"))
+                { <div class="nav-item @(currentPage == "payments" ? "active" : "")" @onclick='() => Navigate("payments")'>💰 Payments</div> }
+                @if (Auth.HasAccess("expenses"))
+                { <div class="nav-item @(currentPage == "expenses" ? "active" : "")" @onclick='() => Navigate("expenses")'>💸 Expenses</div> }
+                @if (Auth.HasAccess("reports"))
+                { <div class="nav-item @(currentPage == "reports" ? "active" : "")" @onclick='() => Navigate("reports")'>📈 Reports</div> }
+            }
+
+            @if (Auth.HasAccess("settings") || Auth.HasAccess("users"))
+            {
+                <div class="nav-section">Settings</div>
+                @if (Auth.HasAccess("settings"))
+                { <div class="nav-item @(currentPage == "settings" ? "active" : "")" @onclick='() => Navigate("settings")'>⚙️ Store Settings</div> }
+                @if (Auth.HasAccess("users"))
+                { <div class="nav-item @(currentPage == "users" ? "active" : "")" @onclick='() => Navigate("users")'>👤 Users</div> }
+            }
+        </div>
+    </nav>
+
+    <div class="main-content">
+        <div class="topbar">
+            <div class="search-box">
+                <input type="text" class="form-control" placeholder="Search products, customers, invoices..." style="width:350px"
+                       @bind="globalSearch" @bind:event="oninput" @onkeydown="HandleGlobalSearch" />
+            </div>
+            <div class="d-flex gap-1" style="align-items:center;">
+                <span class="text-muted" style="font-size:0.8rem;">@storeName</span>
+                <span class="badge badge-info" style="font-size:0.7rem;">@Auth.CurrentUser?.Role</span>
+                <span class="badge badge-success">@Auth.CurrentUser?.FullName</span>
+                <button class="btn btn-sm btn-outline" style="font-size:0.75rem;padding:0.25rem 0.5rem;" @onclick="Logout">🚪 Logout</button>
+            </div>
+        </div>
+        <div class="content-area">
+            @switch (currentPage)
+            {
+                case "dashboard": <DashboardPage /> break;
+                case "pos": <POSPage /> break;
+                case "products": <ProductsPage /> break;
+                case "categories": <CategoriesPage /> break;
+                case "customers": <CustomersPage /> break;
+                case "suppliers": <SuppliersPage /> break;
+                case "sales": <SalesPage /> break;
+                case "invoices": <InvoicesPage /> break;
+                case "purchase": <PurchaseOrdersPage /> break;
+                case "payments": <PaymentsPage /> break;
+                case "expenses": <ExpensesPage /> break;
+                case "stock": <StockPage /> break;
+                case "reports": <ReportsPage /> break;
+                case "settings": <SettingsPage /> break;
+                case "users": <UsersPage /> break;
+                default: <DashboardPage /> break;
+            }
+        </div>
+    </div>
+</div>
+}
+
+@code {
+    private string currentPage = "dashboard";
+    private string globalSearch = "";
+    private string storeName = "BillingERP";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.OnChange += HandleAuthChange;
+        var profile = await StoreProfileService.GetAsync();
+        if (profile != null) storeName = profile.StoreName;
+    }
+
+    private void HandleAuthChange()
+    {
+        if (Auth.IsAuthenticated)
+        {
+            var defaultPage = Auth.CurrentUser?.Role switch
+            {
+                UserRole.Cashier => "pos",
+                UserRole.StockKeeper => "products",
+                UserRole.Accountant => "reports",
+                UserRole.Viewer => "dashboard",
+                _ => "dashboard"
+            };
+            currentPage = defaultPage;
+        }
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void Navigate(string page)
+    {
+        if (!Auth.HasAccess(page))
+        {
+            Toast.ShowWarning("Access Denied", $"Your role ({Auth.CurrentUser?.Role}) cannot access this section.");
+            return;
+        }
+        currentPage = page;
+        StateHasChanged();
+    }
+
+    private void Logout()
+    {
+        var name = Auth.CurrentUser?.FullName;
+        Auth.Logout();
+        currentPage = "dashboard";
+        Toast.ShowInfo("Signed Out", $"Goodbye, {name}!");
+    }
+
+    private void HandleGlobalSearch(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(globalSearch))
+        {
+            if (Auth.HasAccess("products"))
+            {
+                currentPage = "products";
+                StateHasChanged();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Auth.OnChange -= HandleAuthChange;
+    }
+}

@@ -1,0 +1,74 @@
+@inject IInvoiceService InvoiceService
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Invoices</h3>
+        <div class="d-flex gap-1">
+            <input type="date" class="form-control" @bind="fromDate" />
+            <input type="date" class="form-control" @bind="toDate" />
+            <button class="btn btn-primary" @onclick="Load">Filter</button>
+        </div>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Invoice #</th><th>Date</th><th>Customer</th><th>GSTIN</th><th>Subtotal</th><th>Tax</th><th>Total</th><th>Paid</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var inv in invoices)
+                    {
+                        <tr>
+                            <td><strong>@inv.InvoiceNumber</strong></td>
+                            <td>@inv.InvoiceDate.ToString("dd/MM/yy")</td>
+                            <td>@(inv.CustomerName ?? "-")</td>
+                            <td>@(inv.CustomerGSTIN ?? "-")</td>
+                            <td class="text-right">₹@inv.SubTotal.ToString("N2")</td>
+                            <td class="text-right">₹@inv.TaxTotal.ToString("N2")</td>
+                            <td class="text-right fw-bold">₹@inv.GrandTotal.ToString("N2")</td>
+                            <td class="text-right text-success">₹@inv.PaidAmount.ToString("N2")</td>
+                            <td class="text-right @(inv.DueAmount > 0 ? "text-danger" : "")">₹@inv.DueAmount.ToString("N2")</td>
+                            <td><span class="badge @InvBadge(inv.Status)">@inv.Status</span></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => PrintInvoice(inv.Id)">🖨️</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showPrint)
+    {
+        <div class="modal-overlay" @onclick="() => showPrint = false">
+            <div class="modal" style="max-width:500px;font-family:monospace;" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>Print Preview</span><button class="btn btn-sm btn-outline" @onclick="() => showPrint = false">✕</button></div>
+                <div class="modal-body"><pre style="white-space:pre-wrap;font-size:0.8rem;">@printData</pre></div>
+                <div class="modal-footer"><button class="btn btn-primary">🖨️ Print</button></div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Invoice> invoices = new();
+    private DateTime fromDate = DateTime.Today.AddDays(-30);
+    private DateTime toDate = DateTime.Today.AddDays(1);
+    private bool showPrint; private string printData = "";
+
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load() => invoices = (await InvoiceService.GetInvoicesAsync(fromDate, toDate)).ToList();
+
+    private async Task PrintInvoice(Guid id)
+    {
+        printData = await InvoiceService.GenerateThermalPrintDataAsync(id);
+        showPrint = true;
+    }
+
+    private static string InvBadge(InvoiceStatus s) => s switch
+    {
+        InvoiceStatus.Paid => "badge-success",
+        InvoiceStatus.Cancelled or InvoiceStatus.Void => "badge-danger",
+        InvoiceStatus.Overdue => "badge-danger",
+        InvoiceStatus.PartiallyPaid => "badge-warning",
+        _ => "badge-info"
+    };
+}

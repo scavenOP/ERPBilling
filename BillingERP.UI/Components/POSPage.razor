@@ -1,0 +1,526 @@
+@inject IProductService ProductService
+@inject ISalesService SalesService
+@inject ICustomerService CustomerService
+@inject IInvoiceService InvoiceService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div class="pos-layout">
+    <div class="pos-products">
+        <div class="d-flex gap-1 mb-2">
+            <input type="text" class="form-control" placeholder="Scan barcode or search product..."
+                   @bind="searchQuery" @bind:event="oninput" @onkeydown="HandleSearch"
+                   style="flex:1" id="posSearch" />
+            <button class="btn btn-primary" @onclick="SearchProducts">Search</button>
+            <button class="btn btn-warning" @onclick="ToggleHeldOrders" style="position:relative;min-width:100px;">
+                📋 Held
+                @if (heldOrders.Any())
+                {
+                    <span class="held-badge">@heldOrders.Count</span>
+                }
+            </button>
+        </div>
+
+        <div class="product-grid">
+            @foreach (var product in products)
+            {
+                <div class="product-tile" @onclick="() => AddToCart(product)">
+                    <div class="product-tile-name" title="@product.Name">@product.Name</div>
+                    <div class="product-tile-price">₹@product.SellingPrice.ToString("N2")</div>
+                    <div class="product-tile-stock">Stock: @product.OpeningStock</div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="pos-cart">
+        <div class="card-header">
+            <span>🛒 Cart (@cartItems.Count items)</span>
+            <button class="btn btn-sm btn-outline" @onclick="ClearCart">Clear</button>
+        </div>
+
+        <div style="padding:0.5rem;">
+            <input type="text" class="form-control" placeholder="Customer phone..."
+                   @bind="customerPhone" @bind:event="oninput" @onkeydown="LookupCustomer" style="font-size:0.8rem;" />
+            @if (selectedCustomer != null)
+            {
+                <div style="font-size:0.75rem;color:var(--success);margin-top:4px;">
+                    ✓ @selectedCustomer.Name | Points: @selectedCustomer.LoyaltyPoints
+                </div>
+            }
+        </div>
+
+        <div class="pos-cart-items">
+            @foreach (var item in cartItems)
+            {
+                <div class="cart-item">
+                    <div class="cart-item-info">
+                        <div class="cart-item-name">@item.ProductName</div>
+                        <div class="cart-item-price">₹@item.UnitPrice.ToString("N2") × @item.Quantity</div>
+                    </div>
+                    <div class="cart-item-qty">
+                        <button @onclick="() => UpdateQty(item, -1)">−</button>
+                        <span style="min-width:28px;text-align:center;">@item.Quantity</span>
+                        <button @onclick="() => UpdateQty(item, 1)">+</button>
+                    </div>
+                    <div style="min-width:70px;text-align:right;font-weight:600;">₹@item.LineTotal.ToString("N2")</div>
+                    <button class="btn btn-sm btn-danger" style="padding:2px 6px;" @onclick="() => RemoveItem(item)">✕</button>
+                </div>
+            }
+        </div>
+
+        <div class="pos-cart-footer">
+            <div class="cart-total-row"><span>Subtotal</span><span>₹@subTotal.ToString("N2")</span></div>
+            <div class="cart-total-row"><span>Tax</span><span>₹@taxTotal.ToString("N2")</span></div>
+            @if (discountAmount > 0)
+            {
+                <div class="cart-total-row"><span>Discount</span><span class="text-success">-₹@discountAmount.ToString("N2")</span></div>
+            }
+            <div class="cart-total-row grand"><span>Total</span><span>₹@grandTotal.ToString("N2")</span></div>
+
+            <div class="form-group mt-1">
+                <select class="form-control" @bind="paymentMethod" style="font-size:0.85rem;">
+                    <option value="Cash">💵 Cash</option>
+                    <option value="UPI">📱 UPI</option>
+                    <option value="CreditCard">💳 Credit Card</option>
+                    <option value="DebitCard">💳 Debit Card</option>
+                    <option value="NetBanking">🏦 Net Banking</option>
+                    <option value="Wallet">👛 Wallet</option>
+                    <option value="Credit">📝 Credit (Due)</option>
+                    <option value="Split">🔀 Split Payment</option>
+                </select>
+            </div>
+
+            @if (paymentMethod == "Cash")
+            {
+                <div class="form-group">
+                    <input type="number" class="form-control" placeholder="Amount received" @bind="amountReceived" style="font-size:0.85rem;" />
+                    @if (amountReceived > grandTotal)
+                    {
+                        <div style="font-size:0.8rem;color:var(--success);margin-top:4px;">Change: ₹@((amountReceived - grandTotal).ToString("N2"))</div>
+                    }
+                </div>
+            }
+
+            <div class="d-flex gap-1 mt-1">
+                <button class="btn btn-warning btn-lg" style="flex:1" @onclick="HoldOrder" disabled="@(!cartItems.Any())">⏸ Hold</button>
+                <button class="btn btn-success btn-lg" style="flex:2" @onclick="InitiateSale" disabled="@(isProcessing || !cartItems.Any())">
+                    @if (isProcessing) { <span class="spinner" style="width:16px;height:16px;border-width:2px;"></span> }
+                    else { <span>✓ Complete Sale</span> }
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<PaymentGatewayModal IsVisible="@showPaymentGateway"
+                     Amount="@grandTotal"
+                     CustomerName="@(selectedCustomer?.Name ?? "")"
+                     CustomerEmail="@(selectedCustomer?.Email ?? "")"
+                     CustomerPhone="@customerPhone"
+                     Description="@($"POS Sale — {cartItems.Count} item(s)")"
+                     OnPaymentComplete="HandlePaymentResult" />
+
+@if (showHeldOrders)
+{
+    <div class="modal-overlay" @onclick="() => showHeldOrders = false">
+        <div class="modal" style="max-width:600px;max-height:80vh;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <span>📋 Held Orders (@heldOrders.Count)</span>
+                <button class="btn btn-sm btn-outline" @onclick="() => showHeldOrders = false">✕</button>
+            </div>
+            <div class="modal-body" style="overflow-y:auto;max-height:60vh;">
+                @if (!heldOrders.Any())
+                {
+                    <div style="text-align:center;padding:2rem;color:var(--text-muted);">
+                        <div style="font-size:2rem;margin-bottom:0.5rem;">📭</div>
+                        <div>No held orders</div>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var order in heldOrders)
+                    {
+                        <div class="held-order-card">
+                            <div class="held-order-header">
+                                <div>
+                                    <strong>@order.OrderNumber</strong>
+                                    <span class="text-muted" style="font-size:0.75rem;margin-left:0.5rem;">@order.CreatedAt.ToString("dd MMM hh:mm tt")</span>
+                                </div>
+                                <span class="badge badge-warning">₹@order.GrandTotal.ToString("N2")</span>
+                            </div>
+                            <div class="held-order-customer">
+                                👤 @(order.CustomerName ?? "Walk-in") · @order.Items.Count item(s)
+                            </div>
+                            <div class="held-order-items">
+                                @foreach (var item in order.Items.Take(3))
+                                {
+                                    <span class="held-item-tag">@item.ProductName × @item.Quantity</span>
+                                }
+                                @if (order.Items.Count > 3)
+                                {
+                                    <span class="held-item-tag" style="opacity:0.6;">+@(order.Items.Count - 3) more</span>
+                                }
+                            </div>
+                            <div class="held-order-actions">
+                                <button class="btn btn-sm btn-primary" @onclick="() => RecallOrder(order)">🔄 Recall to Cart</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => CancelHeldOrder(order.Id)">✕ Cancel</button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Product> products = new();
+    private List<SalesOrderItem> cartItems = new();
+    private List<SalesOrder> heldOrders = new();
+    private string searchQuery = "";
+    private string customerPhone = "";
+    private Customer? selectedCustomer;
+    private string paymentMethod = "Cash";
+    private decimal amountReceived;
+    private bool isProcessing;
+    private bool showHeldOrders;
+    private bool showPaymentGateway;
+
+    private decimal subTotal => cartItems.Sum(i => i.UnitPrice * i.Quantity - i.DiscountAmount);
+    private decimal taxTotal => cartItems.Sum(i => i.TaxAmount);
+    private decimal discountAmount => cartItems.Sum(i => i.DiscountAmount);
+    private decimal grandTotal => subTotal + taxTotal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope())
+        {
+            products = (await ProductService.GetAllActiveAsync()).ToList();
+            await LoadHeldOrders();
+        }
+    }
+
+    private async Task LoadHeldOrders()
+    {
+        heldOrders = (await SalesService.GetPendingOrdersAsync()).ToList();
+    }
+
+    private async Task HandleSearch(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SearchProducts();
+    }
+
+    private async Task SearchProducts()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            products = (await ProductService.GetAllActiveAsync()).ToList();
+            return;
+        }
+
+        var byBarcode = await ProductService.GetByBarcodeAsync(searchQuery);
+        if (byBarcode != null)
+        {
+            AddToCart(byBarcode);
+            searchQuery = "";
+            products = (await ProductService.GetAllActiveAsync()).ToList();
+            return;
+        }
+
+        products = (await ProductService.SearchAsync(searchQuery)).ToList();
+    }
+
+    private void AddToCart(Product product)
+    {
+        var existing = cartItems.FirstOrDefault(i => i.ProductId == product.Id);
+        if (existing != null)
+        {
+            existing.Quantity++;
+            CalculateItemTotals(existing, product);
+        }
+        else
+        {
+            var item = new SalesOrderItem
+            {
+                ProductId = product.Id,
+                ProductName = product.Name,
+                ProductSKU = product.SKU,
+                ProductBarcode = product.Barcode,
+                HSNCode = product.HSNCode,
+                UnitPrice = product.SellingPrice,
+                CostPrice = product.CostPrice,
+                Quantity = 1,
+                TaxType = product.TaxType,
+                TaxRate = product.TaxRate,
+                DiscountType = product.DiscountType,
+                DiscountValue = product.DiscountValue
+            };
+            CalculateItemTotals(item, product);
+            cartItems.Add(item);
+        }
+    }
+
+    private static void CalculateItemTotals(SalesOrderItem item, Product product)
+    {
+        var lineSubtotal = item.UnitPrice * item.Quantity;
+        item.DiscountAmount = item.DiscountType switch
+        {
+            DiscountType.Percentage => lineSubtotal * item.DiscountValue / 100m,
+            DiscountType.FixedAmount => item.DiscountValue,
+            _ => 0
+        };
+        var taxable = lineSubtotal - item.DiscountAmount;
+
+        if (product.IsTaxInclusive)
+        {
+            var taxableExcl = taxable / (1 + item.TaxRate / 100m);
+            item.TaxAmount = taxable - taxableExcl;
+        }
+        else
+        {
+            item.TaxAmount = taxable * item.TaxRate / 100m;
+        }
+
+        if (item.TaxType is TaxType.GST or TaxType.CGST or TaxType.SGST)
+        {
+            item.CGSTAmount = item.TaxAmount / 2;
+            item.SGSTAmount = item.TaxAmount / 2;
+        }
+        else if (item.TaxType == TaxType.IGST)
+        {
+            item.IGSTAmount = item.TaxAmount;
+        }
+
+        item.LineTotal = taxable + (product.IsTaxInclusive ? 0 : item.TaxAmount);
+    }
+
+    private void UpdateQty(SalesOrderItem item, int delta)
+    {
+        item.Quantity += delta;
+        if (item.Quantity <= 0) { cartItems.Remove(item); return; }
+        var product = products.FirstOrDefault(p => p.Id == item.ProductId);
+        if (product != null) CalculateItemTotals(item, product);
+    }
+
+    private void RemoveItem(SalesOrderItem item) => cartItems.Remove(item);
+    private void ClearCart() { cartItems.Clear(); selectedCustomer = null; customerPhone = ""; }
+
+    private async Task LookupCustomer(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(customerPhone))
+        {
+            selectedCustomer = await CustomerService.GetByPhoneAsync(customerPhone);
+            if (selectedCustomer != null)
+            {
+                Toast.ShowInfo("Customer Found", $"{selectedCustomer.Name} — Points: {selectedCustomer.LoyaltyPoints}");
+            }
+            else
+            {
+                Toast.ShowWarning("New Customer", "No customer found. A new customer will be created on sale completion.");
+            }
+        }
+    }
+
+    private async Task<Customer> EnsureCustomerAsync()
+    {
+        if (selectedCustomer != null)
+            return selectedCustomer;
+
+        if (string.IsNullOrWhiteSpace(customerPhone))
+            return null!;
+
+        var existing = await CustomerService.GetByPhoneAsync(customerPhone);
+        if (existing != null)
+        {
+            selectedCustomer = existing;
+            return existing;
+        }
+
+        var newCustomer = new Customer
+        {
+            Name = $"Customer {customerPhone}",
+            Phone = customerPhone,
+            IsActive = true
+        };
+        selectedCustomer = await CustomerService.CreateAsync(newCustomer);
+        Toast.ShowSuccess("Customer Created", $"New customer added: {selectedCustomer.Phone}");
+        return selectedCustomer;
+    }
+
+    private async Task InitiateSale()
+    {
+        if (!cartItems.Any()) return;
+
+        if (!string.IsNullOrWhiteSpace(customerPhone))
+            await EnsureCustomerAsync();
+
+        if (paymentMethod is "Cash" or "Credit")
+        {
+            await CompleteSale(true);
+        }
+        else
+        {
+            showPaymentGateway = true;
+        }
+    }
+
+    private async Task HandlePaymentResult(RazorpayResult result)
+    {
+        showPaymentGateway = false;
+        if (result.Success)
+        {
+            await CompleteSale(true, result.PaymentId);
+        }
+        else if (result.WasDismissed)
+        {
+            Toast.ShowWarning("Payment Cancelled", "You closed the payment window. Order not created.");
+        }
+        else
+        {
+            Toast.ShowError("Payment Failed", result.ErrorDescription);
+        }
+    }
+
+    private async Task CompleteSale(bool paymentConfirmed, string? razorpayPaymentId = null)
+    {
+        if (!cartItems.Any() || !paymentConfirmed) return;
+        isProcessing = true;
+
+        try
+        {
+            using (Loading.Scope())
+            {
+                var pm = Enum.Parse<PaymentMethod>(paymentMethod);
+                var order = new SalesOrder
+                {
+                    CustomerId = selectedCustomer?.Id,
+                    CustomerName = selectedCustomer?.Name,
+                    CustomerPhone = customerPhone,
+                    PaymentMethod = pm,
+                    PaidAmount = pm == PaymentMethod.Credit ? 0 : grandTotal,
+                    Items = cartItems.ToList(),
+                    Notes = !string.IsNullOrEmpty(razorpayPaymentId)
+                        ? $"Razorpay: {razorpayPaymentId}" : null
+                };
+
+                if (paymentMethod == "Cash" && amountReceived > 0)
+                    order.PaidAmount = amountReceived;
+
+                var result = await SalesService.CreateSaleAsync(order);
+                await InvoiceService.GenerateFromSaleAsync(result.Id);
+
+                var changeText = (paymentMethod == "Cash" && amountReceived > grandTotal)
+                    ? $" | Change: ₹{(amountReceived - grandTotal):N2}"
+                    : "";
+
+                Toast.ShowSuccess("Sale Completed", $"Order: {result.OrderNumber} | Total: ₹{result.GrandTotal:N2}{changeText}");
+                ClearCart();
+                amountReceived = 0;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError("Sale Failed", ex.Message);
+        }
+        finally
+        {
+            isProcessing = false;
+        }
+    }
+
+    private async Task HoldOrder()
+    {
+        if (!cartItems.Any()) return;
+        try
+        {
+            using (Loading.Scope())
+            {
+                var order = new SalesOrder
+                {
+                    CustomerId = selectedCustomer?.Id,
+                    CustomerName = selectedCustomer?.Name ?? "Walk-in",
+                    Status = OrderStatus.OnHold,
+                    Items = cartItems.ToList()
+                };
+                var result = await SalesService.CreateSaleAsync(order);
+                await SalesService.HoldOrderAsync(result.Id);
+                await LoadHeldOrders();
+            }
+            Toast.ShowWarning("Order Held", "Order saved. Tap 📋 Held to recall it later.");
+            ClearCart();
+        }
+        catch (Exception ex) { Toast.ShowError("Hold Failed", ex.Message); }
+    }
+
+    private void ToggleHeldOrders() => showHeldOrders = !showHeldOrders;
+
+    private async Task RecallOrder(SalesOrder order)
+    {
+        try
+        {
+            if (cartItems.Any())
+            {
+                Toast.ShowWarning("Cart Not Empty", "Clear or hold your current cart before recalling another order.");
+                return;
+            }
+
+            using (Loading.Scope())
+            {
+                await SalesService.ResumeOrderAsync(order.Id);
+
+                foreach (var item in order.Items)
+                {
+                    cartItems.Add(new SalesOrderItem
+                    {
+                        ProductId = item.ProductId,
+                        ProductName = item.ProductName,
+                        ProductSKU = item.ProductSKU,
+                        ProductBarcode = item.ProductBarcode,
+                        HSNCode = item.HSNCode,
+                        UnitPrice = item.UnitPrice,
+                        CostPrice = item.CostPrice,
+                        Quantity = item.Quantity,
+                        TaxType = item.TaxType,
+                        TaxRate = item.TaxRate,
+                        TaxAmount = item.TaxAmount,
+                        CGSTAmount = item.CGSTAmount,
+                        SGSTAmount = item.SGSTAmount,
+                        IGSTAmount = item.IGSTAmount,
+                        DiscountType = item.DiscountType,
+                        DiscountValue = item.DiscountValue,
+                        DiscountAmount = item.DiscountAmount,
+                        LineTotal = item.LineTotal
+                    });
+                }
+
+                if (order.CustomerId.HasValue)
+                {
+                    selectedCustomer = await CustomerService.GetByIdAsync(order.CustomerId.Value);
+                    customerPhone = selectedCustomer?.Phone ?? "";
+                }
+
+                await SalesService.CancelSaleAsync(order.Id, "Recalled to POS cart");
+                await LoadHeldOrders();
+            }
+
+            showHeldOrders = false;
+            Toast.ShowSuccess("Order Recalled", $"{order.OrderNumber} loaded into cart with {cartItems.Count} item(s).");
+        }
+        catch (Exception ex) { Toast.ShowError("Recall Failed", ex.Message); }
+    }
+
+    private async Task CancelHeldOrder(Guid orderId)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await SalesService.CancelSaleAsync(orderId, "Cancelled from POS held orders");
+                await LoadHeldOrders();
+            }
+            Toast.ShowSuccess("Cancelled", "Held order cancelled.");
+        }
+        catch (Exception ex) { Toast.ShowError("Cancel Failed", ex.Message); }
+    }
+}

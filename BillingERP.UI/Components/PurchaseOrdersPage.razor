@@ -1,0 +1,135 @@
+@inject IPurchaseService PurchaseService
+@inject ISupplierService SupplierService
+@inject IProductService ProductService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Purchase Orders</h3>
+        <button class="btn btn-primary" @onclick="AddNew">+ New PO</button>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>PO #</th><th>Date</th><th>Supplier</th><th>Items</th><th>Total</th><th>Paid</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var po in purchaseOrders)
+                    {
+                        <tr>
+                            <td><strong>@po.PONumber</strong></td>
+                            <td>@po.OrderDate.ToString("dd/MM/yy")</td>
+                            <td>@(suppliers.FirstOrDefault(s => s.Id == po.SupplierId)?.Name ?? "-")</td>
+                            <td>@po.Items.Count</td>
+                            <td class="text-right fw-bold">₹@po.GrandTotal.ToString("N2")</td>
+                            <td class="text-right text-success">₹@po.PaidAmount.ToString("N2")</td>
+                            <td class="text-right @(po.DueAmount > 0 ? "text-danger" : "")">₹@po.DueAmount.ToString("N2")</td>
+                            <td><span class="badge @POBadge(po.Status)">@po.Status</span></td>
+                            <td>
+                                <button class="btn btn-sm btn-success" @onclick="() => ReceiveAll(po)" disabled="@(po.Status == PurchaseOrderStatus.Received)">Receive</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Cancel(po.Id)" disabled="@(po.Status == PurchaseOrderStatus.Cancelled)">Cancel</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" style="max-width:800px;" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>New Purchase Order</span></div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Supplier *</label>
+                            <select class="form-control" @bind="newPO!.SupplierId">
+                                <option value="">Select Supplier</option>
+                                @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
+                            </select>
+                        </div>
+                        <div class="form-group"><label class="form-label">Expected Delivery</label><input type="date" class="form-control" @bind="newPO.ExpectedDeliveryDate" /></div>
+                    </div>
+                    <div class="form-group"><label class="form-label">Notes</label><textarea class="form-control" @bind="newPO.Notes"></textarea></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="SavePO">Create PO</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<PurchaseOrder> purchaseOrders = new();
+    private List<Supplier> suppliers = new();
+    private bool showForm; private PurchaseOrder newPO = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope())
+        {
+            purchaseOrders = (await PurchaseService.GetAllAsync(null, null)).ToList();
+            suppliers = (await SupplierService.GetAllAsync()).ToList();
+        }
+    }
+
+    private void AddNew() { newPO = new PurchaseOrder(); showForm = true; }
+
+    private async Task SavePO()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await PurchaseService.CreateAsync(newPO!);
+                purchaseOrders = (await PurchaseService.GetAllAsync(null, null)).ToList();
+                showForm = false;
+            }
+            Toast.ShowSuccess("Created", "Purchase order created successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("PO Failed", ex.Message); }
+    }
+
+    private async Task ReceiveAll(PurchaseOrder po)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                var items = po.Items.Select(i => new PurchaseOrderItem
+                {
+                    ProductId = i.ProductId, ReceivedQuantity = i.Quantity - i.ReceivedQuantity
+                }).ToList();
+                await PurchaseService.ReceiveStockAsync(po.Id, items);
+                purchaseOrders = (await PurchaseService.GetAllAsync(null, null)).ToList();
+            }
+            Toast.ShowSuccess("Received", "Stock received successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Receive Failed", ex.Message); }
+    }
+
+    private async Task Cancel(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await PurchaseService.CancelAsync(id, "Cancelled by user");
+                purchaseOrders = (await PurchaseService.GetAllAsync(null, null)).ToList();
+            }
+            Toast.ShowWarning("Cancelled", "Purchase order cancelled.");
+        }
+        catch (Exception ex) { Toast.ShowError("Cancel Failed", ex.Message); }
+    }
+
+    private static string POBadge(PurchaseOrderStatus s) => s switch
+    {
+        PurchaseOrderStatus.Received => "badge-success",
+        PurchaseOrderStatus.Cancelled => "badge-danger",
+        PurchaseOrderStatus.PartiallyReceived => "badge-warning",
+        _ => "badge-info"
+    };
+}

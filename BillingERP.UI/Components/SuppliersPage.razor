@@ -1,0 +1,118 @@
+@inject ISupplierService SupplierService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Suppliers</h3>
+        <div class="d-flex gap-1">
+            <input type="text" class="form-control" placeholder="Search..." @bind="searchQuery" style="width:250px" />
+            <button class="btn btn-outline" @onclick="Search">Search</button>
+            <button class="btn btn-primary" @onclick="() => { editing = new Supplier(); isEditing = false; showForm = true; }">+ Add</button>
+        </div>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Name</th><th>Company</th><th>Phone</th><th>GSTIN</th><th>Balance</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var s in suppliers)
+                    {
+                        <tr>
+                            <td>@s.Name</td><td>@s.CompanyName</td><td>@s.Phone</td><td>@s.GSTIN</td>
+                            <td class="text-right @(s.OutstandingBalance > 0 ? "text-danger" : "")">₹@s.OutstandingBalance.ToString("N2")</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => { editing = s; isEditing = true; showForm = true; }">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Del(s.Id)">Del</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" style="max-width:700px" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>@(isEditing ? "Edit" : "Add") Supplier</span></div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Name *</label><input class="form-control" @bind="editing.Name" /></div>
+                        <div class="form-group"><label class="form-label">Company</label><input class="form-control" @bind="editing.CompanyName" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Phone</label><input class="form-control" @bind="editing.Phone" /></div>
+                        <div class="form-group"><label class="form-label">Email</label><input class="form-control" @bind="editing.Email" /></div>
+                        <div class="form-group"><label class="form-label">GSTIN</label><input class="form-control" @bind="editing.GSTIN" /></div>
+                    </div>
+                    <div class="form-group"><label class="form-label">Address</label><textarea class="form-control" @bind="editing.Address"></textarea></div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">City</label><input class="form-control" @bind="editing.City" /></div>
+                        <div class="form-group"><label class="form-label">State</label><input class="form-control" @bind="editing.State" /></div>
+                        <div class="form-group"><label class="form-label">UPI ID</label><input class="form-control" @bind="editing.UPIId" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Bank Name</label><input class="form-control" @bind="editing.BankName" /></div>
+                        <div class="form-group"><label class="form-label">Account No</label><input class="form-control" @bind="editing.BankAccountNumber" /></div>
+                        <div class="form-group"><label class="form-label">IFSC</label><input class="form-control" @bind="editing.BankIFSC" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Save">Save</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Supplier> suppliers = new();
+    private string searchQuery = ""; private bool showForm; private bool isEditing; private Supplier editing = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) suppliers = (await SupplierService.GetAllAsync()).ToList();
+    }
+
+    private async Task Search()
+    {
+        using (Loading.Scope())
+        {
+            suppliers = string.IsNullOrWhiteSpace(searchQuery)
+                ? (await SupplierService.GetAllAsync()).ToList()
+                : (await SupplierService.SearchAsync(searchQuery)).ToList();
+        }
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                if (isEditing) await SupplierService.UpdateAsync(editing);
+                else await SupplierService.CreateAsync(editing);
+                suppliers = (await SupplierService.GetAllAsync()).ToList();
+                showForm = false;
+            }
+            Toast.ShowSuccess("Saved", "Supplier saved successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task Del(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await SupplierService.DeleteAsync(id);
+                suppliers = (await SupplierService.GetAllAsync()).ToList();
+            }
+            Toast.ShowSuccess("Deleted", "Supplier deleted.");
+        }
+        catch (Exception ex) { Toast.ShowError("Delete Failed", ex.Message); }
+    }
+}

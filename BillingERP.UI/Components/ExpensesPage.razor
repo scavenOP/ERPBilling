@@ -1,0 +1,125 @@
+@inject IExpenseService ExpenseService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Expenses</h3>
+        <div class="d-flex gap-1">
+            <input type="date" class="form-control" @bind="fromDate" />
+            <input type="date" class="form-control" @bind="toDate" />
+            <button class="btn btn-outline" @onclick="Load">Filter</button>
+            <button class="btn btn-primary" @onclick="() => { editing = new Expense(); isEditing = false; showForm = true; }">+ Add</button>
+        </div>
+    </div>
+    <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">Total Expenses</div><div class="stat-value text-danger">₹@totalExpenses.ToString("N2")</div></div>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Expense #</th><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Tax</th><th>Total</th><th>Payment</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var e in expenses)
+                    {
+                        <tr>
+                            <td><strong>@e.ExpenseNumber</strong></td>
+                            <td>@e.ExpenseDate.ToString("dd/MM/yy")</td>
+                            <td><span class="badge badge-info">@e.Category</span></td>
+                            <td>@e.Description</td>
+                            <td class="text-right">₹@e.Amount.ToString("N2")</td>
+                            <td class="text-right">₹@e.TaxAmount.ToString("N2")</td>
+                            <td class="text-right fw-bold">₹@e.TotalAmount.ToString("N2")</td>
+                            <td>@e.PaymentMethod</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => { editing = e; isEditing = true; showForm = true; }">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Del(e.Id)">Del</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" style="max-width:600px;" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>@(isEditing ? "Edit" : "Add") Expense</span></div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Category</label>
+                            <select class="form-control" @bind="editing.Category">
+                                @foreach (var c in Enum.GetValues<ExpenseCategory>()) { <option value="@c">@c</option> }
+                            </select>
+                        </div>
+                        <div class="form-group"><label class="form-label">Date</label><input type="date" class="form-control" @bind="editing.ExpenseDate" /></div>
+                    </div>
+                    <div class="form-group"><label class="form-label">Description *</label><textarea class="form-control" @bind="editing.Description"></textarea></div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Amount *</label><input type="number" step="0.01" class="form-control" @bind="editing.Amount" /></div>
+                        <div class="form-group"><label class="form-label">Tax Amount</label><input type="number" step="0.01" class="form-control" @bind="editing.TaxAmount" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Payment Method</label>
+                            <select class="form-control" @bind="editing.PaymentMethod">
+                                @foreach (var m in Enum.GetValues<PaymentMethod>()) { <option value="@m">@m</option> }
+                            </select>
+                        </div>
+                        <div class="form-group"><label class="form-label">Vendor</label><input class="form-control" @bind="editing.VendorName" /></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Save">Save</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Expense> expenses = new();
+    private DateTime fromDate = DateTime.Today.AddDays(-30);
+    private DateTime toDate = DateTime.Today.AddDays(1);
+    private decimal totalExpenses;
+    private bool showForm; private bool isEditing; private Expense editing = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) await Load();
+    }
+
+    private async Task Load()
+    {
+        expenses = (await ExpenseService.GetAllAsync(fromDate, toDate)).ToList();
+        totalExpenses = await ExpenseService.GetTotalExpensesAsync(fromDate, toDate, null);
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                if (isEditing) await ExpenseService.UpdateAsync(editing);
+                else await ExpenseService.CreateAsync(editing);
+                await Load(); showForm = false;
+            }
+            Toast.ShowSuccess("Saved", "Expense saved successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task Del(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope()) { await ExpenseService.DeleteAsync(id); await Load(); }
+            Toast.ShowSuccess("Deleted", "Expense deleted.");
+        }
+        catch (Exception ex) { Toast.ShowError("Delete Failed", ex.Message); }
+    }
+}

@@ -1,0 +1,59 @@
+@inject ISalesService SalesService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Sales Orders</h3>
+        <div class="d-flex gap-1">
+            <input type="date" class="form-control" @bind="fromDate" />
+            <input type="date" class="form-control" @bind="toDate" />
+            <button class="btn btn-primary" @onclick="Load">Filter</button>
+        </div>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Order #</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Paid</th><th>Due</th><th>Payment</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var o in orders)
+                    {
+                        <tr>
+                            <td><strong>@o.OrderNumber</strong></td>
+                            <td>@o.OrderDate.ToString("dd/MM/yy HH:mm")</td>
+                            <td>@(o.CustomerName ?? "Walk-in")</td>
+                            <td>@o.Items.Count</td>
+                            <td class="text-right fw-bold">₹@o.GrandTotal.ToString("N2")</td>
+                            <td class="text-right text-success">₹@o.PaidAmount.ToString("N2")</td>
+                            <td class="text-right @(o.DueAmount > 0 ? "text-danger" : "")">₹@o.DueAmount.ToString("N2")</td>
+                            <td><span class="badge badge-info">@o.PaymentMethod</span></td>
+                            <td><span class="badge @StatusBadge(o.Status)">@o.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<SalesOrder> orders = new();
+    private DateTime fromDate = DateTime.Today.AddDays(-30);
+    private DateTime toDate = DateTime.Today.AddDays(1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) await Load();
+    }
+
+    private async Task Load() => orders = (await SalesService.GetSalesAsync(fromDate, toDate)).ToList();
+
+    private static string StatusBadge(OrderStatus s) => s switch
+    {
+        OrderStatus.Confirmed => "badge-success",
+        OrderStatus.Cancelled => "badge-danger",
+        OrderStatus.OnHold => "badge-warning",
+        OrderStatus.Returned => "badge-danger",
+        _ => "badge-info"
+    };
+}

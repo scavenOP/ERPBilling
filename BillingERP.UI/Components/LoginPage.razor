@@ -1,0 +1,139 @@
+@inject IUserService UserService
+@inject ToastService Toast
+@inject LoadingService Loading
+@inject AuthState Auth
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-header">
+            <div class="login-logo">⚡</div>
+            <h2 class="login-title">BillingERP</h2>
+            <p class="login-subtitle">Sign in to your account</p>
+        </div>
+
+        <div class="login-body">
+            @if (loginMode == "credentials")
+            {
+                <div class="form-group">
+                    <label class="form-label" style="color:#8792a2;">Username</label>
+                    <input class="form-control login-input" placeholder="Enter username"
+                           @bind="username" @onkeydown="HandleKeyDown" autofocus />
+                </div>
+                <div class="form-group">
+                    <label class="form-label" style="color:#8792a2;">Password</label>
+                    <input type="password" class="form-control login-input" placeholder="Enter password"
+                           @bind="password" @onkeydown="HandleKeyDown" />
+                </div>
+                <button class="btn btn-primary login-btn" @onclick="LoginWithCredentials" disabled="@isLoading">
+                    @if (isLoading) { <span class="spinner" style="width:16px;height:16px;border-width:2px;"></span> }
+                    else { <span>Sign In</span> }
+                </button>
+
+                <div class="login-divider"><span>OR</span></div>
+                <button class="btn btn-outline login-pin-switch" @onclick='() => loginMode = "pin"'>
+                    🔢 Sign in with Quick PIN
+                </button>
+            }
+            else
+            {
+                <div class="form-group">
+                    <label class="form-label" style="color:#8792a2;">Quick PIN</label>
+                    <div class="pin-input-row">
+                        @for (int i = 0; i < 4; i++)
+                        {
+                            var idx = i;
+                            <div class="pin-dot @(pin.Length > idx ? "filled" : "")">@(pin.Length > idx ? "●" : "")</div>
+                        }
+                    </div>
+                    <div class="pin-pad">
+                        @foreach (var n in new[] { "1","2","3","4","5","6","7","8","9","","0","⌫" })
+                        {
+                            @if (n == "")
+                            {
+                                <div class="pin-key empty"></div>
+                            }
+                            else if (n == "⌫")
+                            {
+                                <div class="pin-key" @onclick="PinBackspace">⌫</div>
+                            }
+                            else
+                            {
+                                <div class="pin-key" @onclick="() => PinPress(n)">@n</div>
+                            }
+                        }
+                    </div>
+                </div>
+
+                <div class="login-divider"><span>OR</span></div>
+                <button class="btn btn-outline login-pin-switch" @onclick='() => loginMode = "credentials"'>
+                    👤 Sign in with Username
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string loginMode = "credentials";
+    private string username = "";
+    private string password = "";
+    private string pin = "";
+    private bool isLoading;
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LoginWithCredentials();
+    }
+
+    private async Task LoginWithCredentials()
+    {
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            Toast.ShowWarning("Required", "Enter both username and password.");
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            var user = await UserService.AuthenticateAsync(username, password);
+            if (user != null)
+            {
+                Auth.Login(user);
+                Toast.ShowSuccess("Welcome", $"Signed in as {user.FullName} ({user.Role})");
+            }
+            else
+            {
+                Toast.ShowError("Login Failed", "Invalid username or password.");
+            }
+        }
+        catch (Exception ex) { Toast.ShowError("Error", ex.Message); }
+        finally { isLoading = false; }
+    }
+
+    private async Task PinPress(string digit)
+    {
+        if (pin.Length >= 6) return;
+        pin += digit;
+
+        if (pin.Length >= 4)
+        {
+            var user = await UserService.AuthenticateByPinAsync(pin);
+            if (user != null)
+            {
+                Auth.Login(user);
+                Toast.ShowSuccess("Welcome", $"Signed in as {user.FullName} ({user.Role})");
+            }
+            else if (pin.Length >= 6)
+            {
+                Toast.ShowError("Login Failed", "Invalid PIN.");
+                pin = "";
+            }
+        }
+    }
+
+    private void PinBackspace()
+    {
+        if (pin.Length > 0) pin = pin[..^1];
+    }
+}

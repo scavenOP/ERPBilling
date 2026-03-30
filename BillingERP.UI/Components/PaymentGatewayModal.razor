@@ -1,0 +1,101 @@
+@inject IJSRuntime JS
+@inject ToastService Toast
+@inject IStoreProfileService StoreProfileService
+@implements IDisposable
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public decimal Amount { get; set; }
+    [Parameter] public string CustomerName { get; set; } = "";
+    [Parameter] public string CustomerEmail { get; set; } = "";
+    [Parameter] public string CustomerPhone { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "Order Payment";
+    [Parameter] public EventCallback<RazorpayResult> OnPaymentComplete { get; set; }
+
+    private DotNetObjectReference<PaymentGatewayModal>? _dotNetRef;
+    private bool _lastVisible;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsVisible && !_lastVisible)
+        {
+            _lastVisible = true;
+            await OpenRazorpayCheckout();
+        }
+        else if (!IsVisible)
+        {
+            _lastVisible = false;
+        }
+    }
+
+    private async Task OpenRazorpayCheckout()
+    {
+        var profile = await StoreProfileService.GetAsync();
+        var keyId = profile?.RazorpayKeyId;
+        if (string.IsNullOrWhiteSpace(keyId))
+        {
+            Toast.ShowError("Razorpay Not Configured", "Go to Store Settings and add your Razorpay Key ID & Secret.");
+            await OnPaymentComplete.InvokeAsync(RazorpayResult.Dismissed());
+            return;
+        }
+        _dotNetRef = DotNetObjectReference.Create(this);
+        var rzpOptions = new
+        {
+            key = keyId,
+            amount = (int)(Amount * 100),
+            currency = "INR",
+            name = profile?.RazorpayMerchantName ?? profile?.StoreName ?? "BillingERP Store",
+            description = Description,
+            orderId = "",
+            prefillName = CustomerName,
+            prefillEmail = CustomerEmail,
+            prefillContact = CustomerPhone,
+            themeColor = profile?.RazorpayThemeColor ?? "#1261a0",
+            notes = new { source = "BillingERP-POS" },
+            method = new { }
+        };
+        try
+        {
+            await JS.InvokeVoidAsync("razorpayInterop.openCheckout", _dotNetRef, rzpOptions);
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError("Payment Error", "Could not open Razorpay: " + ex.Message);
+            await OnPaymentComplete.InvokeAsync(RazorpayResult.Failed("JS_ERROR", ex.Message, ""));
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnPaymentSuccess(string paymentId, string orderId, string signature)
+    {
+        await InvokeAsync(async () =>
+        {
+            Toast.ShowSuccess("Payment Successful", "ID: " + paymentId);
+            await OnPaymentComplete.InvokeAsync(RazorpayResult.Succeeded(paymentId, orderId, signature));
+            StateHasChanged();
+        });
+    }
+
+    [JSInvokable]
+    public async Task OnPaymentFailed(string code, string description, string reason)
+    {
+        await InvokeAsync(async () =>
+        {
+            Toast.ShowError("Payment Failed", description);
+            await OnPaymentComplete.InvokeAsync(RazorpayResult.Failed(code, description, reason));
+            StateHasChanged();
+        });
+    }
+
+    [JSInvokable]
+    public async Task OnPaymentDismissed()
+    {
+        await InvokeAsync(async () =>
+        {
+            await OnPaymentComplete.InvokeAsync(RazorpayResult.Dismissed());
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() { _dotNetRef?.Dispose(); }
+}

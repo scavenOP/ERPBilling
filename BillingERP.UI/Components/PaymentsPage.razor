@@ -1,0 +1,58 @@
+@inject IPaymentService PaymentService
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Payments</h3>
+        <div class="d-flex gap-1">
+            <input type="date" class="form-control" @bind="fromDate" />
+            <input type="date" class="form-control" @bind="toDate" />
+            <select class="form-control" @bind="methodFilter" style="width:140px">
+                <option value="">All Methods</option>
+                @foreach (var m in Enum.GetValues<PaymentMethod>()) { <option value="@m">@m</option> }
+            </select>
+            <button class="btn btn-primary" @onclick="Load">Filter</button>
+        </div>
+    </div>
+    <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">Total Collected</div><div class="stat-value text-success">₹@totalCollected.ToString("N2")</div></div>
+        <div class="stat-card"><div class="stat-label">Transactions</div><div class="stat-value">@payments.Count</div></div>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Payment #</th><th>Date</th><th>Method</th><th>Amount</th><th>Ref</th><th>Status</th><th>Type</th></tr></thead>
+                <tbody>
+                    @foreach (var p in payments)
+                    {
+                        <tr>
+                            <td><strong>@p.PaymentNumber</strong></td>
+                            <td>@p.PaymentDate.ToString("dd/MM/yy HH:mm")</td>
+                            <td><span class="badge badge-info">@p.Method</span></td>
+                            <td class="text-right fw-bold @(p.IsRefund ? "text-danger" : "text-success")">@(p.IsRefund ? "-" : "")₹@p.Amount.ToString("N2")</td>
+                            <td>@(p.TransactionId ?? p.UPITransactionId ?? p.ChequeNumber ?? "-")</td>
+                            <td><span class="badge @(p.Status == PaymentStatus.Completed ? "badge-success" : "badge-warning")">@p.Status</span></td>
+                            <td>@(p.IsRefund ? "Refund" : "Receipt")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Payment> payments = new();
+    private DateTime fromDate = DateTime.Today.AddDays(-30);
+    private DateTime toDate = DateTime.Today.AddDays(1);
+    private string methodFilter = "";
+    private decimal totalCollected;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        PaymentMethod? method = string.IsNullOrEmpty(methodFilter) ? null : Enum.Parse<PaymentMethod>(methodFilter);
+        payments = (await PaymentService.GetPaymentsAsync(fromDate, toDate, method)).ToList();
+        totalCollected = await PaymentService.GetTotalCollectedAsync(fromDate, toDate, method);
+    }
+}

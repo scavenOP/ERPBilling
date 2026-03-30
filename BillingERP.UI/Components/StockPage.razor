@@ -1,0 +1,52 @@
+@inject IInventoryService InventoryService
+@inject IProductService ProductService
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Stock Management</h3>
+        <button class="btn btn-primary" @onclick="LoadValuation">Refresh Valuation</button>
+    </div>
+    @if (valuation != null)
+    {
+        <div class="stats-grid">
+            <div class="stat-card"><div class="stat-label">Total Cost Value</div><div class="stat-value">₹@valuation.TotalCostValue.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Total Selling Value</div><div class="stat-value text-success">₹@valuation.TotalSellingValue.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Potential Profit</div><div class="stat-value" style="color:var(--info)">₹@valuation.PotentialProfit.ToString("N2")</div></div>
+            <div class="stat-card"><div class="stat-label">Low / Out of Stock</div><div class="stat-value text-warning">@valuation.LowStockCount / @valuation.OutOfStockCount</div></div>
+        </div>
+        <div class="card">
+            <div class="card-header">Stock Valuation</div>
+            <div class="table-container">
+                <table>
+                    <thead><tr><th>Product</th><th>SKU</th><th>Stock</th><th>Cost Price</th><th>Sell Price</th><th>Cost Value</th><th>Sell Value</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in valuation.Items)
+                        {
+                            <tr>
+                                <td>@item.ProductName</td>
+                                <td><code>@item.SKU</code></td>
+                                <td class="text-right"><span class="badge @(item.Stock <= 0 ? "badge-danger" : "badge-success")">@item.Stock</span></td>
+                                <td class="text-right">₹@item.CostPrice.ToString("N2")</td>
+                                <td class="text-right">₹@item.SellingPrice.ToString("N2")</td>
+                                <td class="text-right">₹@item.CostValue.ToString("N2")</td>
+                                <td class="text-right">₹@item.SellingValue.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="text-center p-2"><span class="spinner"></span> Loading...</div>
+    }
+</div>
+
+@code {
+    private StockValuationReport? valuation;
+
+    protected override async Task OnInitializedAsync() => await LoadValuation();
+
+    private async Task LoadValuation() => valuation = await InventoryService.GetStockValuationAsync();
+}

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="BillingERP.Application/BillingERP.Application.csproj" />
+  <Project Path="BillingERP.Core/BillingERP.Core.csproj" />
+  <Project Path="BillingERP.Infrastructure/BillingERP.Infrastructure.csproj" />
+  <Project Path="BillingERP.UI/BillingERP.UI.csproj" />
+</Solution>

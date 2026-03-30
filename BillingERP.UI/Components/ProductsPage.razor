@@ -1,0 +1,195 @@
+@inject IProductService ProductService
+@inject ICategoryService CategoryService
+@inject IBrandService BrandService
+@inject IUnitService UnitService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Products</h3>
+        <div class="d-flex gap-1">
+            <input type="text" class="form-control" placeholder="Search..." @bind="searchQuery" @bind:event="oninput" @onkeydown="HandleSearch" style="width:250px" />
+            <button class="btn btn-primary" @onclick="() => { editingProduct = new Product(); showForm = true; }">+ Add Product</button>
+        </div>
+    </div>
+
+
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Name</th><th>SKU</th><th>Barcode</th><th>Category</th><th>Cost</th><th>Price</th><th>MRP</th><th>Stock</th><th>Tax%</th><th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in products)
+                    {
+                        <tr>
+                            <td>@p.Name</td>
+                            <td><code>@p.SKU</code></td>
+                            <td>@p.Barcode</td>
+                            <td>@(categories.FirstOrDefault(c => c.Id == p.CategoryId)?.Name ?? "-")</td>
+                            <td class="text-right">₹@p.CostPrice.ToString("N2")</td>
+                            <td class="text-right">₹@p.SellingPrice.ToString("N2")</td>
+                            <td class="text-right">@(p.MRP.HasValue ? $"₹{p.MRP:N2}" : "-")</td>
+                            <td class="text-right">
+                                <span class="badge @(p.OpeningStock <= p.ReorderLevel ? "badge-danger" : "badge-success")">@p.OpeningStock</span>
+                            </td>
+                            <td>@p.TaxRate%</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => EditProduct(p)">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => DeleteProduct(p.Id)">Del</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" @onclick:stopPropagation="true" style="max-width:800px;">
+                <div class="modal-header">
+                    <span>@(isEditing ? "Edit Product" : "Add Product")</span>
+                    <button class="btn btn-sm btn-outline" @onclick="() => showForm = false">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Product Name *</label><input class="form-control" @bind="editingProduct!.Name" /></div>
+                        <div class="form-group"><label class="form-label">SKU</label><input class="form-control" @bind="editingProduct.SKU" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Barcode</label><input class="form-control" @bind="editingProduct.Barcode" /></div>
+                        <div class="form-group"><label class="form-label">HSN Code</label><input class="form-control" @bind="editingProduct.HSNCode" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Category *</label>
+                            <select class="form-control" @bind="editingProduct.CategoryId">
+                                <option value="">Select</option>
+                                @foreach (var c in categories) { <option value="@c.Id">@c.Name</option> }
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Brand</label>
+                            <select class="form-control" @bind="editingProduct.BrandId">
+                                <option value="">Select</option>
+                                @foreach (var b in brands) { <option value="@b.Id">@b.Name</option> }
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Unit *</label>
+                            <select class="form-control" @bind="editingProduct.UnitId">
+                                @foreach (var u in units) { <option value="@u.Id">@u.Name (@u.ShortName)</option> }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Cost Price *</label><input type="number" step="0.01" class="form-control" @bind="editingProduct.CostPrice" /></div>
+                        <div class="form-group"><label class="form-label">Selling Price *</label><input type="number" step="0.01" class="form-control" @bind="editingProduct.SellingPrice" /></div>
+                        <div class="form-group"><label class="form-label">MRP</label><input type="number" step="0.01" class="form-control" @bind="editingProduct.MRP" /></div>
+                        <div class="form-group"><label class="form-label">Wholesale Price</label><input type="number" step="0.01" class="form-control" @bind="editingProduct.WholesalePrice" /></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Tax Type</label>
+                            <select class="form-control" @bind="editingProduct.TaxType">
+                                @foreach (var t in Enum.GetValues<TaxType>()) { <option value="@t">@t</option> }
+                            </select>
+                        </div>
+                        <div class="form-group"><label class="form-label">Tax Rate %</label><input type="number" step="0.01" class="form-control" @bind="editingProduct.TaxRate" /></div>
+                        <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;padding-top:1.5rem;">
+                            <input type="checkbox" @bind="editingProduct.IsTaxInclusive" /><label class="form-label" style="margin:0">Tax Inclusive</label>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Opening Stock</label><input type="number" class="form-control" @bind="editingProduct.OpeningStock" /></div>
+                        <div class="form-group"><label class="form-label">Reorder Level</label><input type="number" class="form-control" @bind="editingProduct.ReorderLevel" /></div>
+                        <div class="form-group"><label class="form-label">Expiry Date</label><input type="date" class="form-control" @bind="editingProduct.ExpiryDate" /></div>
+                    </div>
+                    <div class="form-group"><label class="form-label">Tags (comma separated)</label><input class="form-control" @bind="editingProduct.Tags" /></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="SaveProduct">Save Product</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Product> products = new();
+    private List<Category> categories = new();
+    private List<Brand> brands = new();
+    private List<Unit> units = new();
+    private string searchQuery = "";
+    private bool showForm;
+    private bool isEditing;
+    private Product editingProduct = new();
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        products = (await ProductService.GetAllActiveAsync()).ToList();
+        categories = (await CategoryService.GetAllAsync()).ToList();
+        brands = (await BrandService.GetAllAsync()).ToList();
+        units = (await UnitService.GetAllAsync()).ToList();
+    }
+
+    private async Task HandleSearch(KeyboardEventArgs e) { if (e.Key == "Enter") await Search(); }
+
+    private async Task Search()
+    {
+        using (Loading.Scope())
+        {
+            products = string.IsNullOrWhiteSpace(searchQuery)
+                ? (await ProductService.GetAllActiveAsync()).ToList()
+                : (await ProductService.SearchAsync(searchQuery)).ToList();
+        }
+    }
+
+    private void EditProduct(Product p) { editingProduct = p; isEditing = true; showForm = true; }
+
+    private async Task SaveProduct()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                if (isEditing)
+                    await ProductService.UpdateAsync(editingProduct);
+                else
+                    await ProductService.CreateAsync(editingProduct);
+
+                showForm = false;
+                isEditing = false;
+                editingProduct = new Product();
+                await LoadData();
+            }
+            Toast.ShowSuccess("Product Saved", isEditing ? "Product updated successfully." : "Product created successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task DeleteProduct(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await ProductService.DeleteAsync(id);
+                await LoadData();
+            }
+            Toast.ShowSuccess("Deleted", "Product deleted successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Delete Failed", ex.Message); }
+    }
+}

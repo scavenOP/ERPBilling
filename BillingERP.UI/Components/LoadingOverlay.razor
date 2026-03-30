@@ -1,0 +1,31 @@
+@implements IDisposable
+@inject BillingERP.UI.Services.LoadingService LoadingService
+
+@if (LoadingService.IsLoading)
+{
+    <div class="loading-overlay">
+        <div class="loading-spinner-container">
+            <div class="loading-ring">
+                <div></div><div></div><div></div><div></div>
+            </div>
+            <div class="loading-text">Processing...</div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        LoadingService.OnChange += HandleChange;
+    }
+
+    private void HandleChange()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        LoadingService.OnChange -= HandleChange;
+    }
+}

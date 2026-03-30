@@ -1,0 +1,236 @@
+@inject IStoreProfileService StoreProfileService
+@inject ISubscriptionService SubscriptionService
+@inject IBackupService BackupService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <h3 style="font-size:1.25rem;font-weight:600;margin-bottom:1rem;">Store Settings</h3>
+
+    @if (profile != null)
+    {
+        <div class="card mb-2">
+            <div class="card-header">Store Information</div>
+            <div class="card-body">
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">Store Name *</label><input class="form-control" @bind="profile.StoreName" /></div>
+                    <div class="form-group"><label class="form-label">Legal Name</label><input class="form-control" @bind="profile.LegalName" /></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Store Type</label>
+                        <select class="form-control" @bind="profile.StoreType">
+                            @foreach (var t in Enum.GetValues<StoreType>()) { <option value="@t">@t</option> }
+                        </select>
+                    </div>
+                    <div class="form-group"><label class="form-label">Phone *</label><input class="form-control" @bind="profile.Phone" /></div>
+                    <div class="form-group"><label class="form-label">Email</label><input class="form-control" @bind="profile.Email" /></div>
+                </div>
+                <div class="form-group"><label class="form-label">Address *</label><textarea class="form-control" @bind="profile.Address"></textarea></div>
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">City</label><input class="form-control" @bind="profile.City" /></div>
+                    <div class="form-group"><label class="form-label">State</label><input class="form-control" @bind="profile.State" /></div>
+                    <div class="form-group"><label class="form-label">PIN Code</label><input class="form-control" @bind="profile.PinCode" /></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-header">Tax & Compliance</div>
+            <div class="card-body">
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">GSTIN</label><input class="form-control" @bind="profile.GSTIN" /></div>
+                    <div class="form-group"><label class="form-label">PAN</label><input class="form-control" @bind="profile.PAN" /></div>
+                    <div class="form-group"><label class="form-label">FSSAI License</label><input class="form-control" @bind="profile.FSSAILicense" /></div>
+                    <div class="form-group"><label class="form-label">Drug License</label><input class="form-control" @bind="profile.DrugLicense" /></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;padding-top:1.5rem;">
+                        <input type="checkbox" @bind="profile.EnableGST" /><label class="form-label" style="margin:0">Enable GST</label>
+                    </div>
+                    <div class="form-group"><label class="form-label">FY Start Month</label><input type="number" min="1" max="12" class="form-control" @bind="profile.FinancialYearStartMonth" /></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-header">Invoice & Payment</div>
+            <div class="card-body">
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">Invoice Prefix</label><input class="form-control" @bind="profile.InvoicePrefix" /></div>
+                    <div class="form-group">
+                        <label class="form-label">Print Template</label>
+                        <select class="form-control" @bind="profile.DefaultPrintTemplate">
+                            @foreach (var t in Enum.GetValues<PrintTemplate>()) { <option value="@t">@t</option> }
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">UPI ID</label><input class="form-control" @bind="profile.UPIId" placeholder="yourname@upi" /></div>
+                    <div class="form-group"><label class="form-label">Footer Message</label><input class="form-control" @bind="profile.FooterMessage" /></div>
+                </div>
+                <div class="form-group"><label class="form-label">Terms & Conditions</label><textarea class="form-control" @bind="profile.TermsAndConditions"></textarea></div>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card-header">💳 Payment Gateway (Razorpay)</div>
+            <div class="card-body">
+                <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">Get your keys from <strong>https://dashboard.razorpay.com/app/keys</strong>. Use <code>rzp_test_</code> keys for testing.</div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Key ID *</label>
+                        <input class="form-control" @bind="profile.RazorpayKeyId" placeholder="rzp_test_xxxxxxxxxxxx" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Key Secret *</label>
+                        <input type="password" class="form-control" @bind="profile.RazorpayKeySecret" placeholder="••••••••••••" />
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Merchant Name (shown on checkout)</label>
+                        <input class="form-control" @bind="profile.RazorpayMerchantName" placeholder="Your Store Name" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Theme Color</label>
+                        <div class="d-flex gap-1" style="align-items:center;">
+                            <input type="color" @bind="profile.RazorpayThemeColor" style="width:40px;height:36px;border:none;padding:0;cursor:pointer;" />
+                            <input class="form-control" @bind="profile.RazorpayThemeColor" style="flex:1" />
+                        </div>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(profile.RazorpayKeyId))
+                {
+                    <div style="font-size:0.8rem;margin-top:0.5rem;">
+                        <span style="color:var(--success);">✓ Razorpay configured</span>
+                        <span class="text-muted"> — UPI, Card, Net Banking & Wallet payments will use Razorpay checkout.</span>
+                    </div>
+                }
+                else
+                {
+                    <div style="font-size:0.8rem;color:var(--warning);margin-top:0.5rem;">⚠ Not configured — non-cash payments will show a configuration error.</div>
+                }
+            </div>
+        </div>
+
+        <button class="btn btn-primary btn-lg" @onclick="SaveProfile">💾 Save Settings</button>
+    }
+
+    <div class="card mt-2">
+        <div class="card-header">Subscription</div>
+        <div class="card-body">
+            @if (subscription != null)
+            {
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-label">Plan</div><div class="stat-value">@subscription.Plan</div></div>
+                    <div class="stat-card"><div class="stat-label">Status</div><div class="stat-value @(subscription.Status == SubscriptionStatus.Active ? "text-success" : "text-warning")">@subscription.Status</div></div>
+                    <div class="stat-card"><div class="stat-label">Expires</div><div class="stat-value">@(subscription.ExpiryDate?.ToString("dd MMM yyyy") ?? "Never")</div></div>
+                    <div class="stat-card"><div class="stat-label">License</div><div class="stat-value" style="font-size:0.9rem;word-break:break-all;">@subscription.LicenseKey</div></div>
+                </div>
+                <div class="form-group mt-1">
+                    <label class="form-label">Activate License Key</label>
+                    <div class="d-flex gap-1">
+                        <input class="form-control" @bind="newLicenseKey" placeholder="Enter license key..." />
+                        <button class="btn btn-success" @onclick="ActivateLicense">Activate</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="card mt-2">
+        <div class="card-header">Backup & Restore</div>
+        <div class="card-body">
+            <div class="d-flex gap-1 mb-2">
+                <button class="btn btn-primary" @onclick="CreateBackup">📦 Create Backup</button>
+            </div>
+            @if (backups.Any())
+            {
+                <table>
+                    <thead><tr><th>File</th><th>Size</th><th>Created</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in backups)
+                        {
+                            <tr>
+                                <td>@b.FileName</td>
+                                <td>@((b.FileSizeBytes / 1024.0).ToString("N1")) KB</td>
+                                <td>@b.CreatedAt.ToString("dd/MM/yy HH:mm")</td>
+                                <td><button class="btn btn-sm btn-danger" @onclick="() => DeleteBackup(b.FilePath)">Delete</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private StoreProfile? profile;
+    private Subscription? subscription;
+    private string newLicenseKey = "";
+    private List<BackupInfo> backups = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope())
+        {
+            profile = await StoreProfileService.GetAsync() ?? new StoreProfile();
+            subscription = await SubscriptionService.GetCurrentAsync();
+            backups = (await BackupService.GetBackupsAsync()).ToList();
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        try
+        {
+            using (Loading.Scope()) await StoreProfileService.SaveAsync(profile!);
+            Toast.ShowSuccess("Saved", "Store settings saved successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task ActivateLicense()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await SubscriptionService.ActivateAsync(newLicenseKey);
+                subscription = await SubscriptionService.GetCurrentAsync();
+            }
+            Toast.ShowSuccess("Activated", "License activated successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Activation Failed", ex.Message); }
+    }
+
+    private async Task CreateBackup()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await BackupService.CreateBackupAsync();
+                backups = (await BackupService.GetBackupsAsync()).ToList();
+            }
+            Toast.ShowSuccess("Backup Created", "Database backup completed.");
+        }
+        catch (Exception ex) { Toast.ShowError("Backup Failed", ex.Message); }
+    }
+
+    private async Task DeleteBackup(string path)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await BackupService.DeleteBackupAsync(path);
+                backups = (await BackupService.GetBackupsAsync()).ToList();
+            }
+            Toast.ShowSuccess("Deleted", "Backup deleted.");
+        }
+        catch (Exception ex) { Toast.ShowError("Delete Failed", ex.Message); }
+    }
+}

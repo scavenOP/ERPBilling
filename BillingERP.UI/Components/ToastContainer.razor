@@ -1,0 +1,48 @@
+@implements IDisposable
+@inject BillingERP.UI.Services.ToastService ToastService
+
+<div class="toast-container">
+    @foreach (var toast in ToastService.Toasts)
+    {
+        <div class="toast-item toast-@toast.Level.ToString().ToLower() @(toast.IsExiting ? "toast-exit" : "toast-enter")"
+             @key="toast.Id">
+            <div class="toast-icon">
+                @switch (toast.Level)
+                {
+                    case BillingERP.UI.Services.ToastLevel.Success: <span>✓</span> break;
+                    case BillingERP.UI.Services.ToastLevel.Error: <span>✕</span> break;
+                    case BillingERP.UI.Services.ToastLevel.Warning: <span>⚠</span> break;
+                    case BillingERP.UI.Services.ToastLevel.Info: <span>ℹ</span> break;
+                }
+            </div>
+            <div class="toast-content">
+                <div class="toast-title">@toast.Title</div>
+                @if (!string.IsNullOrEmpty(toast.Body))
+                {
+                    <div class="toast-body">@toast.Body</div>
+                }
+            </div>
+            <button class="toast-close" @onclick="() => ToastService.Dismiss(toast.Id)">✕</button>
+            <div class="toast-progress">
+                <div class="toast-progress-bar toast-progress-@toast.Level.ToString().ToLower()"></div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        ToastService.OnChange += HandleChange;
+    }
+
+    private void HandleChange()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        ToastService.OnChange -= HandleChange;
+    }
+}

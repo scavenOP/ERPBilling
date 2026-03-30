@@ -1,0 +1,100 @@
+@inject ICategoryService CategoryService
+@inject ToastService Toast
+@inject LoadingService Loading
+
+<div>
+    <div class="d-flex gap-1 mb-2" style="justify-content:space-between;align-items:center;">
+        <h3 style="font-size:1.25rem;font-weight:600;">Categories</h3>
+        <button class="btn btn-primary" @onclick="AddNew">+ Add Category</button>
+    </div>
+    <div class="card">
+        <div class="table-container">
+            <table>
+                <thead><tr><th>Name</th><th>HSN</th><th>Tax%</th><th>Parent</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var c in categories)
+                    {
+                        <tr>
+                            <td>@c.Name</td><td>@c.HSNCode</td><td>@c.DefaultTaxRate%</td>
+                            <td>@(categories.FirstOrDefault(p => p.Id == c.ParentCategoryId)?.Name ?? "-")</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline" @onclick="() => Edit(c)">Edit</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => Delete(c.Id)">Del</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (showForm)
+    {
+        <div class="modal-overlay" @onclick="() => showForm = false">
+            <div class="modal" style="max-width:500px" @onclick:stopPropagation="true">
+                <div class="modal-header"><span>@(isEditing ? "Edit" : "Add") Category</span></div>
+                <div class="modal-body">
+                    <div class="form-group"><label class="form-label">Name *</label><input class="form-control" @bind="editing.Name" /></div>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">HSN Code</label><input class="form-control" @bind="editing.HSNCode" /></div>
+                        <div class="form-group"><label class="form-label">Default Tax %</label><input type="number" step="0.01" class="form-control" @bind="editing.DefaultTaxRate" /></div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Parent Category</label>
+                        <select class="form-control" @bind="editing.ParentCategoryId">
+                            <option value="">None (Root)</option>
+                            @foreach (var c in categories.Where(c => c.Id != editing.Id)) { <option value="@c.Id">@c.Name</option> }
+                        </select>
+                    </div>
+                    <div class="form-group"><label class="form-label">Description</label><textarea class="form-control" @bind="editing.Description"></textarea></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline" @onclick="() => showForm = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Save">Save</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Category> categories = new();
+    private bool showForm; private bool isEditing; private Category editing = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        using (Loading.Scope()) categories = (await CategoryService.GetAllAsync()).ToList();
+    }
+
+    private void AddNew() { editing = new Category(); isEditing = false; showForm = true; }
+    private void Edit(Category c) { editing = c; isEditing = true; showForm = true; }
+
+    private async Task Save()
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                if (isEditing) await CategoryService.UpdateAsync(editing);
+                else await CategoryService.CreateAsync(editing);
+                categories = (await CategoryService.GetAllAsync()).ToList();
+                showForm = false;
+            }
+            Toast.ShowSuccess("Saved", "Category saved successfully.");
+        }
+        catch (Exception ex) { Toast.ShowError("Save Failed", ex.Message); }
+    }
+
+    private async Task Delete(Guid id)
+    {
+        try
+        {
+            using (Loading.Scope())
+            {
+                await CategoryService.DeleteAsync(id);
+                categories = (await CategoryService.GetAllAsync()).ToList();
+            }
+            Toast.ShowSuccess("Deleted", "Category deleted.");
+        }
+        catch (Exception ex) { Toast.ShowError("Delete Failed", ex.Message); }
+    }
+}
